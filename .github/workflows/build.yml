@@ -102,3 +102,7 @@ jobs:
           path: dist/OMDLogs-1.21.4.jar
           if-no-files-found: error
           retention-days: 30
+
+      - name: Expose Java source for command update
+        run: |
+          find "$PROJECT_DIR/src/main/java" -type f -name '*.java' -print -exec cat {} \;
