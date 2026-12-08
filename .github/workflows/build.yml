@@ -9,7 +9,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
       - name: Extract source archive
         run: |
           test -f OMDLink-1.21.4-source.zip
