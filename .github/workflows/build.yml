@@ -1,0 +1,25 @@
+name: Build OMDLink 1.21.4
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Extract source archive
+        run: |
+          test -f OMDLink-1.21.4-source.zip
+          unzip -q OMDLink-1.21.4-source.zip -d source
+      - name: Build plugin
+        working-directory: source/OMDLink
+        run: mvn -B clean package
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: OMDLink-1.21.4
+          path: source/OMDLink/target/OMDLink-1.0.0.jar
+          if-no-files-found: error
