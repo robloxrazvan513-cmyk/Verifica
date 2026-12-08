@@ -1,8 +1,14 @@
-# OMDLink 1.21.4 – Spigot / Paper / Purpur
+# OMDLogs — Minecraft 1.21.4
 
-Acest repository construiește pluginul OMDLink cu Java 21 și Spigot API 1.21.4. Același JAR este destinat serverelor Spigot, Paper și Purpur 1.21.4.
+This repository builds the OMDLogs plugin using Java 21 and Maven.
+
+## Supported server software
+The project targets Minecraft 1.21.4. The same plugin JAR is intended for Spigot, Paper, and Purpur 1.21.4, subject to successful build and runtime testing.
+
+## Download
+Open the **Actions** tab, select the latest successful **Build OMDLogs 1.21.4** run, and download the artifact named **OMDLogs-1.21.4**.
 
 ## Build
-Încarcă arhiva `OMDLink-1.21.4-source.zip` în rădăcina repository-ului. GitHub Actions va extrage proiectul, va rula Maven și va publica artefactul `OMDLink-1.21.4`.
+GitHub Actions decodes `OMDLogs-source.zip.b64`, extracts the Maven project, runs `mvn clean package`, and uploads `OMDLogs-1.21.4.jar`.
 
-Nu introduce tokenul Discord în repository. Configurează-l numai în `plugins/OMDLink/config.yml` pe server.
+Do not commit Discord bot tokens or other secrets to this repository. Configure secrets only on the server.

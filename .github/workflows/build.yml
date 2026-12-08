@@ -1,24 +1,53 @@
-name: Build OMDLink 1.21.4
-on: [push, workflow_dispatch]
+name: Build OMDLogs 1.21.4
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - name: Extract source archive
+          cache: maven
+
+      - name: Extract OMDLogs source
         run: |
-          test -f OMDLink-1.21.4-source.zip
-          unzip -q OMDLink-1.21.4-source.zip -d source
+          set -euo pipefail
+          test -s OMDLogs-source.zip.b64
+          base64 --decode OMDLogs-source.zip.b64 > OMDLogs-source.zip
+          unzip -q OMDLogs-source.zip -d source
+          POM="$(find source -name pom.xml -type f -print -quit)"
+          test -n "$POM"
+          echo "PROJECT_DIR=$(dirname "$POM")" >> "$GITHUB_ENV"
+
       - name: Build plugin
-        working-directory: source/OMDLink
-        run: mvn -B clean package
-      - name: Upload JAR
+        run: mvn -B -f "$PROJECT_DIR/pom.xml" clean package
+
+      - name: Prepare downloadable JAR
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          JAR="$(find "$PROJECT_DIR/target" -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name 'original-*.jar' | head -n 1)"
+          test -n "$JAR"
+          cp "$JAR" dist/OMDLogs-1.21.4.jar
+          ls -lh dist/OMDLogs-1.21.4.jar
+
+      - name: Upload compiled JAR
         uses: actions/upload-artifact@v4
         with:
-          name: OMDLink-1.21.4
-          path: source/OMDLink/target/OMDLink-1.0.0.jar
+          name: OMDLogs-1.21.4
+          path: dist/OMDLogs-1.21.4.jar
           if-no-files-found: error
+          retention-days: 30
