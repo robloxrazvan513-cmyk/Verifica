@@ -82,7 +82,7 @@ jobs:
           source.write_text(text.replace(old, new), encoding="utf-8")
           print("Replaced Paper-only Adventure broadcast with Spigot Bukkit.broadcastMessage")
           PY
-          sed -n '48p' "$PROJECT_DIR/src/main/java/ro/omd/logs/OMDLogs.java"
+          sed -n '40,50p' "$PROJECT_DIR/src/main/java/ro/omd/logs/OMDLogs.java"
 
       - name: Build plugin
         run: mvn -B -f "$PROJECT_DIR/pom.xml" clean package
