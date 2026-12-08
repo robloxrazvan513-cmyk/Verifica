@@ -33,7 +33,7 @@ jobs:
           pos = 0
           extracted = 0
           while True:
-              pos = archive.find(b"PK\\x01\\x02", pos)
+              pos = archive.find(b"PK\x01\x02", pos)
               if pos < 0:
                   break
               h = struct.unpack_from("<4s6H3I5H2I", archive, pos)
