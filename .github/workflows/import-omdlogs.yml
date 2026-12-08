@@ -2,8 +2,6 @@ name: Import OMDLogs and build JAR
 
 on:
   push:
-    paths:
-      - "OMDLogs-source.zip.b64"
   workflow_dispatch:
 
 permissions:
