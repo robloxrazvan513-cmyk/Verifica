@@ -83,6 +83,206 @@ jobs:
           print("Replaced Paper-only Adventure broadcast with Spigot Bukkit.broadcastMessage")
           PY
 
+
+      - name: Add Discord slash setup commands
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          base = Path(os.environ["PROJECT_DIR"])
+          bot = base / "src/main/java/ro/omd/logs/DiscordBot.java"
+          bot.write_text(r'''package ro.omd.logs;
+
+          import net.dv8tion.jda.api.EmbedBuilder;
+          import net.dv8tion.jda.api.JDA;
+          import net.dv8tion.jda.api.JDABuilder;
+          import net.dv8tion.jda.api.Permission;
+          import net.dv8tion.jda.api.entities.Guild;
+          import net.dv8tion.jda.api.entities.Member;
+          import net.dv8tion.jda.api.entities.Role;
+          import net.dv8tion.jda.api.entities.channel.ChannelType;
+          import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent;
+          import net.dv8tion.jda.api.hooks.ListenerAdapter;
+          import net.dv8tion.jda.api.interactions.commands.OptionMapping;
+          import net.dv8tion.jda.api.interactions.commands.OptionType;
+          import net.dv8tion.jda.api.interactions.commands.build.Commands;
+          import net.dv8tion.jda.api.interactions.commands.build.SubcommandData;
+          import org.bukkit.Bukkit;
+
+          import java.awt.Color;
+          import java.time.Instant;
+          import java.util.Collections;
+          import java.util.List;
+
+          /** Discord commands for announcements and OMDLogs channel setup. */
+          public class DiscordBot extends ListenerAdapter {
+              private final OMDLogs plugin;
+              private JDA jda;
+
+              public DiscordBot(OMDLogs plugin) {
+                  this.plugin = plugin;
+              }
+
+              public void start() {
+                  var cfg = plugin.getConfig();
+                  if (!cfg.getBoolean("bot.activ", false)) return;
+                  String token = cfg.getString("bot.token", "");
+                  String guildId = cfg.getString("bot.guild-id", "");
+                  if (token.isBlank() || guildId.isBlank()) {
+                      plugin.getLogger().warning("Bot Discord: lipsesc token-ul sau guild-id din config.yml.");
+                      return;
+                  }
+                  Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                      try {
+                          jda = JDABuilder.createLight(token, Collections.emptyList())
+                                  .addEventListeners(this).build();
+                          jda.awaitReady();
+                          Guild g = jda.getGuildById(guildId);
+                          if (g == null) {
+                              plugin.getLogger().warning("Bot Discord: botul nu e pe serverul cu ID-ul " + guildId);
+                              return;
+                          }
+                          g.updateCommands().addCommands(
+                                  Commands.slash("anunt", "Trimite un anunț în Minecraft și pe Discord")
+                                          .addOption(OptionType.STRING, "mesaj", "Mesajul anunțului", true),
+                                  Commands.slash("setup", "Setează canalele Discord pentru OMDLogs")
+                                          .addSubcommands(
+                                                  setupChannel("anunturi", "Canalul pentru anunțuri"),
+                                                  setupChannel("sanctiuni", "Canalul pentru ban, unban, mute și kick"),
+                                                  setupChannel("ban", "Canalul pentru contorul total de banuri"),
+                                                  setupChannel("topuri", "Canalul pentru topurile zilnice")
+                                          )
+                          ).queue();
+                          plugin.getLogger().info("Bot Discord pornit: " + jda.getSelfUser().getName());
+                      } catch (Exception e) {
+                          plugin.getLogger().warning("Bot Discord: nu a pornit (" + e.getMessage() + ")");
+                      }
+                  });
+              }
+
+              private SubcommandData setupChannel(String name, String description) {
+                  return new SubcommandData(name, description)
+                          .addOption(OptionType.CHANNEL, "canal", "Alege canalul text", true);
+              }
+
+              public void stop() {
+                  if (jda != null) jda.shutdown();
+              }
+
+              @Override
+              public void onSlashCommandInteraction(SlashCommandInteractionEvent e) {
+                  if (e.getName().equals("setup")) {
+                      setup(e);
+                      return;
+                  }
+                  if (!e.getName().equals("anunt")) return;
+                  Member m = e.getMember();
+                  if (m == null || !allowed(m)) {
+                      e.reply("❌ Nu ai permisiune să folosești această comandă.").setEphemeral(true).queue();
+                      return;
+                  }
+                  OptionMapping option = e.getOption("mesaj");
+                  if (option == null) {
+                      e.reply("❌ Mesajul lipsește.").setEphemeral(true).queue();
+                      return;
+                  }
+                  String msg = option.getAsString();
+                  plugin.broadcastInGame(msg);
+                  e.replyEmbeds(new EmbedBuilder()
+                          .setTitle("📢 ANUNȚ")
+                          .setDescription(msg)
+                          .setColor(new Color(0xFFB000))
+                          .setFooter("Trimis de " + m.getEffectiveName())
+                          .setTimestamp(Instant.now())
+                          .build()).queue();
+              }
+
+              private void setup(SlashCommandInteractionEvent e) {
+                  Member member = e.getMember();
+                  if (member == null || !member.hasPermission(Permission.ADMINISTRATOR)) {
+                      e.reply("❌ Doar administratorii serverului Discord pot configura canalele.")
+                              .setEphemeral(true).queue();
+                      return;
+                  }
+
+                  String sub = e.getSubcommandName();
+                  String key;
+                  String label;
+                  if (sub == null) {
+                      e.reply("❌ Alege o categorie: anunturi, sanctiuni, ban sau topuri.")
+                              .setEphemeral(true).queue();
+                      return;
+                  }
+                  switch (sub) {
+                      case "anunturi" -> { key = "anunturi"; label = "anunțuri"; }
+                      case "sanctiuni" -> { key = "sanctiuni"; label = "sancțiuni"; }
+                      case "ban" -> { key = "contor-ban"; label = "contor banuri"; }
+                      case "topuri" -> { key = "topuri"; label = "topuri"; }
+                      default -> {
+                          e.reply("❌ Categorie necunoscută.").setEphemeral(true).queue();
+                          return;
+                      }
+                  }
+
+                  OptionMapping option = e.getOption("canal");
+                  if (option == null || option.getAsChannel() == null) {
+                      e.reply("❌ Selectează un canal text.").setEphemeral(true).queue();
+                      return;
+                  }
+                  var channel = option.getAsChannel();
+                  ChannelType type = channel.getType();
+                  if (type != ChannelType.TEXT && type != ChannelType.NEWS) {
+                      e.reply("❌ Alege un canal text normal, nu vocal sau forum.")
+                              .setEphemeral(true).queue();
+                      return;
+                  }
+
+                  String configKey = key;
+                  String displayLabel = label;
+                  e.deferReply(true).queue(hook ->
+                          channel.asStandardGuildMessageChannel()
+                                  .createWebhook("OMDLogs - " + sub)
+                                  .queue(webhook -> Bukkit.getScheduler().runTask(plugin, () -> {
+                                      plugin.setWebhookUrl(configKey, webhook.getUrl());
+                                      hook.editOriginal("✅ Canalul pentru " + displayLabel
+                                              + " a fost setat la " + channel.getAsMention()
+                                              + ". Webhook-ul a fost creat și salvat automat.").queue();
+                                  }), error -> hook.editOriginal("❌ Nu am putut crea webhook-ul. "
+                                          + "Verifică dacă botul are permisiunea Manage Webhooks. Detalii: "
+                                          + error.getMessage()).queue())
+                  );
+              }
+
+              private boolean allowed(Member m) {
+                  if (m.hasPermission(Permission.ADMINISTRATOR)) return true;
+                  List<String> ids = plugin.getConfig().getStringList("bot.roluri-permise");
+                  for (Role r : m.getRoles()) {
+                      if (ids.contains(r.getId())) return true;
+                  }
+                  return false;
+              }
+          }
+          ''', encoding="utf-8")
+
+          main = base / "src/main/java/ro/omd/logs/OMDLogs.java"
+          source = main.read_text(encoding="utf-8")
+          anchor = '    public String serverName() { return getConfig().getString("nume-server", "Server"); }'
+          addition = anchor + '''
+          
+              /** Saves a Discord webhook URL selected with /setup. */
+              public void setWebhookUrl(String key, String url) {
+                  getConfig().set("webhooks." + key, url);
+                  saveConfig();
+                  getLogger().info("Canal Discord configurat pentru: " + key);
+              }'''
+          if "setWebhookUrl(String key, String url)" not in source:
+              if anchor not in source:
+                  raise SystemExit("Could not find OMDLogs.serverName() insertion point")
+              source = source.replace(anchor, addition)
+              main.write_text(source, encoding="utf-8")
+          print("Added /setup subcommands and automatic webhook storage")
+          PY
+
       - name: Build plugin
         run: mvn -B -f "$PROJECT_DIR/pom.xml" clean package
 
@@ -102,7 +302,3 @@ jobs:
           path: dist/OMDLogs-1.21.4.jar
           if-no-files-found: error
           retention-days: 30
-
-      - name: Expose Java source for command update
-        run: |
-          find "$PROJECT_DIR/src/main/java" -type f -name '*.java' -print -exec cat {} \;
