@@ -68,6 +68,9 @@ jobs:
           test -n "$POM"
           echo "PROJECT_DIR=$(dirname "$POM")" >> "$GITHUB_ENV"
 
+      - name: Show Bukkit compatibility call
+        run: sed -n '1,100p' "$PROJECT_DIR/src/main/java/ro/omd/logs/OMDLogs.java"
+
       - name: Build plugin
         run: mvn -B -f "$PROJECT_DIR/pom.xml" clean package
 
