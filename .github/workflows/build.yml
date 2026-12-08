@@ -26,7 +26,44 @@ jobs:
           set -euo pipefail
           test -s OMDLogs-source.zip.b64
           base64 --decode OMDLogs-source.zip.b64 > OMDLogs-source.zip
-          unzip -q OMDLogs-source.zip -d source
+          python3 - <<'PY'
+          import os, struct, zlib
+          archive = open("OMDLogs-source.zip", "rb").read()
+          os.makedirs("source", exist_ok=True)
+          pos = 0
+          extracted = 0
+          while True:
+              pos = archive.find(b"PK\\x01\\x02", pos)
+              if pos < 0:
+                  break
+              h = struct.unpack_from("<4s6H3I5H2I", archive, pos)
+              flag, method, crc, csize, usize = h[3], h[4], h[7], h[8], h[9]
+              nlen, elen, clen, local_offset = h[10], h[11], h[12], h[16]
+              name_raw = archive[pos+46:pos+46+nlen]
+              name = name_raw.decode("utf-8" if flag & 0x800 else "cp437")
+              local = struct.unpack_from("<4s5H3I2H", archive, local_offset)
+              data_offset = local_offset + 30 + local[9] + local[10]
+              compressed = archive[data_offset:data_offset+csize]
+              if method == 0:
+                  data = compressed
+              elif method == 8:
+                  data = zlib.decompress(compressed, -15)
+              else:
+                  raise SystemExit(f"Unsupported ZIP compression {method}: {name}")
+              if len(data) != usize:
+                  raise SystemExit(f"Size mismatch while extracting {name}")
+              target = os.path.normpath(os.path.join("source", name))
+              if not target.startswith("source" + os.sep):
+                  raise SystemExit(f"Unsafe archive path: {name}")
+              os.makedirs(os.path.dirname(target), exist_ok=True)
+              with open(target, "wb") as out:
+                  out.write(data)
+              extracted += 1
+              pos += 46 + nlen + elen + clen
+          if extracted == 0:
+              raise SystemExit("No files found in source archive")
+          print(f"Extracted {extracted} files from archive")
+          PY
           POM="$(find source -name pom.xml -type f -print -quit)"
           test -n "$POM"
           echo "PROJECT_DIR=$(dirname "$POM")" >> "$GITHUB_ENV"
