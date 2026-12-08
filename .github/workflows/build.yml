@@ -68,8 +68,20 @@ jobs:
           test -n "$POM"
           echo "PROJECT_DIR=$(dirname "$POM")" >> "$GITHUB_ENV"
 
-      - name: Show Bukkit compatibility call
-        run: sed -n '1,100p' "$PROJECT_DIR/src/main/java/ro/omd/logs/OMDLogs.java"
+      - name: Patch Spigot-compatible broadcast
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          source = Path(os.environ["PROJECT_DIR"]) / "src/main/java/ro/omd/logs/OMDLogs.java"
+          text = source.read_text(encoding="utf-8")
+          old = "Bukkit.broadcast(LegacyComponentSerializer.legacyAmpersand().deserialize(prefix + msg)));"
+          new = "Bukkit.broadcastMessage((prefix + msg).replace('&', '§'));"
+          if old not in text:
+              raise SystemExit("Expected Paper-only broadcast call was not found; refusing an unsafe edit")
+          source.write_text(text.replace(old, new), encoding="utf-8")
+          print("Replaced Paper-only Adventure broadcast with Spigot Bukkit.broadcastMessage")
+          PY
 
       - name: Build plugin
         run: mvn -B -f "$PROJECT_DIR/pom.xml" clean package
